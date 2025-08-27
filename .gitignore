@@ -1,0 +1,21 @@
+
+# Node artifact files
+dist/
+.next
+# dependencies
+/node_modules
+
+# production
+/dist
+
+# local env files
+.env*.local
+*.env*
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+.env
+.vscode
