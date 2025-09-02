@@ -19,11 +19,11 @@ export default defineManifest({
   },
 
   // ✅ Let Chrome load the compiled JS content script for all pages
-  content_scripts: [
-    {
-      matches: ["<all_urls>"],
-      js: ["src/content.ts"], // CRX plugin will build this to JS and wire it up
-      run_at: "document_idle",
-    },
-  ],
+  // content_scripts: [
+  //   {
+  //     matches: ["<all_urls>"],
+  //     js: ["src/content.ts"], // CRX plugin will build this to JS and wire it up
+  //     run_at: "document_idle",
+  //   },
+  // ],
 });

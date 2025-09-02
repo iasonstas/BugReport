@@ -1,160 +1,190 @@
 import { useEffect, useMemo, useState } from "react";
+import OptionsAccordion from "./OptionsAccordion";
+import CustomButton from "../Button";
 
 type Format = "png" | "jpeg";
+type ActionType = "screenshot" | "userText" | "debug" | "idle";
 
 export default function Popup() {
   const [format, setFormat] = useState<Format>("png");
-  const [quality, setQuality] = useState(0.92); // only for JPEG
+  const [quality, setQuality] = useState(0.92);
   const [hideSticky, setHideSticky] = useState(true);
-  const [busy, setBusy] = useState<"idle" | "working" | "done" | "error">(
-    "idle"
-  );
-  const [msg, setMsg] = useState<string>("");
+
+  const [loading, setLoading] = useState<ActionType>("idle");
+  const [message, setMessage] = useState<string>("");
+  const [debugInfo, setDebugInfo] = useState<string>("");
 
   const qualityPct = useMemo(() => Math.round(quality * 100), [quality]);
+  const isLoading = loading !== "idle";
+  const isError = message && !message.includes("downloading");
 
   useEffect(() => {
-    if (busy === "done") {
-      const t = setTimeout(() => setBusy("idle"), 2000);
-      return () => clearTimeout(t);
+    if (message) {
+      const timer = setTimeout(() => setMessage(""), 5000); // Longer timeout for debugging
+      return () => clearTimeout(timer);
     }
-  }, [busy]);
+  }, [message]);
 
-  const startCapture = async () => {
-    setBusy("working");
-    setMsg("");
+  const handleAction = async (
+    action: ActionType,
+    messageType: string,
+    options?: any
+  ) => {
+    setLoading(action);
+    setMessage("");
+
     try {
-      await chrome.runtime.sendMessage({
-        type: "START_CAPTURE",
-        options: { format, quality, hideSticky },
+      const response = await chrome.runtime.sendMessage({
+        type: messageType,
+        options,
       });
-      setBusy("done");
-      setMsg("Your capture is downloading…");
-    } catch (e: any) {
-      console.error(e);
-      setBusy("error");
-      setMsg(e?.message || "Something went wrong.");
+
+      if (response?.ok === false) {
+        throw new Error(response.reason || response.error || "Action failed");
+      }
+
+      setMessage(getSuccessMessage(action));
+    } catch (error: any) {
+      console.error(`${action} failed:`, error);
+      setMessage(error?.message || "Something went wrong.");
+    } finally {
+      setLoading("idle");
+    }
+  };
+
+  const getSuccessMessage = (action: ActionType): string => {
+    switch (action) {
+      case "screenshot":
+        return "Screenshot is downloading…";
+      case "userText":
+        return "User data is downloading…";
+      case "debug":
+        return "Debug info logged to console";
+      default:
+        return "Action completed successfully";
+    }
+  };
+
+  const captureScreenshot = () => {
+    handleAction("screenshot", "CAPTURE_SCREENSHOT", {
+      format,
+      quality,
+      hideSticky,
+    });
+  };
+
+  const downloadUserText = () => {
+    handleAction("userText", "DOWNLOAD_USER_TEXT");
+  };
+
+  const runDebug = () => {
+    setLoading("debug");
+    setMessage("");
+
+    try {
+      console.log("=== STARTING DEBUG ===");
+
+      // Run the debug function
+
+      // Try to find user
+      // const user = getUserFromSessionStorage();
+      // console.log("🌊 : runDebug : user:", user);
+
+      // const info = user
+      //   ? `Found user: ${JSON.stringify(user, null, 2)}`
+      //   : "No user found";
+
+      // setDebugInfo(info);
+      setMessage("Debug completed - check console for details");
+    } catch (error: any) {
+      console.error("Debug failed:", error);
+      setMessage(`Debug failed: ${error.message}`);
+    } finally {
+      setLoading("idle");
     }
   };
 
   return (
     <div className="min-w-[280px] max-w-[360px] p-4">
-      <header className="mb-3">
+      <header className="mb-4">
         <h1 className="text-base font-semibold tracking-tight">
-          Save URL + Full-page Screenshot
+          Page Capture Tools (Debug)
         </h1>
         <p className="text-xs text-gray-500">
-          One HTML file with the page URL and the stitched screenshot.
+          Capture screenshots, HTML, or download user data from the current
+          page.
         </p>
       </header>
 
       <div className="space-y-3">
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            Image format
-          </label>
-          <div className="flex items-center gap-2">
-            <button
-              className={`px-3 py-1.5 rounded border text-sm ${
-                format === "png"
-                  ? "bg-gray-900 text-white border-gray-900"
-                  : "border-gray-300 hover:bg-gray-50"
-              }`}
-              onClick={() => setFormat("png")}
-            >
-              PNG (lossless)
-            </button>
-            <button
-              className={`px-3 py-1.5 rounded border text-sm ${
-                format === "jpeg"
-                  ? "bg-gray-900 text-white border-gray-900"
-                  : "border-gray-300 hover:bg-gray-50"
-              }`}
-              onClick={() => setFormat("jpeg")}
-            >
-              JPEG (compressed)
-            </button>
-          </div>
+        <OptionsAccordion
+          options={{
+            format,
+            setFormat,
+            qualityPct,
+            setQuality,
+            hideSticky,
+            setHideSticky,
+          }}
+        />
+
+        <div className="space-y-2">
+          <CustomButton
+            onClick={runDebug}
+            disabled={isLoading}
+            className={`${
+              loading === "debug" ? "opacity-75" : ""
+            } bg-blue-500 hover:bg-blue-600`}
+          >
+            {loading === "debug" ? "Debugging..." : "🐛 Debug Session Storage"}
+          </CustomButton>
+
+          <CustomButton
+            onClick={captureScreenshot}
+            disabled={isLoading}
+            className={loading === "screenshot" ? "opacity-75" : ""}
+          >
+            {loading === "screenshot"
+              ? "Capturing Screenshot..."
+              : "📸 Capture Screenshot"}
+          </CustomButton>
+
+          <CustomButton
+            onClick={downloadUserText}
+            disabled={isLoading}
+            className={loading === "userText" ? "opacity-75" : ""}
+          >
+            {loading === "userText"
+              ? "Downloading..."
+              : "👤 Download User Data"}
+          </CustomButton>
         </div>
 
-        {format === "jpeg" && (
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              JPEG quality{" "}
-              <span className="text-gray-400">( {qualityPct}% )</span>
-            </label>
-            <input
-              type="range"
-              min={50}
-              max={100}
-              step={1}
-              value={qualityPct}
-              onChange={(e) => setQuality(Number(e.target.value) / 100)}
-              className="w-full accent-gray-900"
-              aria-label="JPEG quality"
-            />
-            <div className="flex justify-between text-[11px] text-gray-500 mt-1">
-              <span>Smaller</span>
-              <span>Higher fidelity</span>
-            </div>
-          </div>
-        )}
-
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="accent-gray-900"
-            checked={hideSticky}
-            onChange={(e) => setHideSticky(e.target.checked)}
-          />
-          Hide sticky/fixed headers while capturing
-        </label>
-
-        <button
-          onClick={startCapture}
-          disabled={busy === "working"}
-          className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium
-            ${
-              busy === "working"
-                ? "bg-gray-300 text-gray-600 cursor-not-allowed"
-                : "bg-gray-900 text-white hover:bg-black"
-            }`}
-        >
-          {busy === "working" && (
-            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8v4A4 4 0 008 12H4z"
-              />
-            </svg>
-          )}
-          {busy === "working" ? "Capturing…" : "Capture full page"}
-        </button>
-
-        {msg && (
+        {message && (
           <div
             className={`text-xs rounded-md px-3 py-2 ${
-              busy === "error"
+              isError
                 ? "bg-red-50 text-red-700 border border-red-200"
                 : "bg-green-50 text-green-700 border border-green-200"
             }`}
           >
-            {msg}
+            {message}
+          </div>
+        )}
+
+        {debugInfo && (
+          <div className="text-xs rounded-md px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 max-h-32 overflow-y-auto">
+            <pre className="whitespace-pre-wrap">{debugInfo}</pre>
           </div>
         )}
       </div>
 
-      <footer className="mt-3 text-[11px] text-gray-400">
-        Works on current tab, including localhost.
+      <footer className="mt-4 text-[11px] text-gray-400 border-t pt-3">
+        <div className="space-y-1">
+          <div>🐛 Debug: Inspect session storage structure</div>
+          <div>📸 Screenshot: Full-page PNG/JPEG capture</div>
+          <div>👤 User Data: Session storage and user info</div>
+        </div>
       </footer>
     </div>
   );
